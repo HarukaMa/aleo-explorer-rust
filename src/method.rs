@@ -16,8 +16,8 @@ use rand_chacha::{ChaCha20Rng, ChaChaRng, rand_core::SeedableRng};
 use snarkvm_algorithms::snark::varuna::VarunaVersion;
 use snarkvm_circuit_network::AleoTestnetV0;
 use snarkvm_console_account::{ComputeKey, PrivateKey, Signature};
+use snarkvm_console_algorithms::{ECDSASignature, Keccak256, Keccak384, Keccak512, Sha3_256, Sha3_384, Sha3_512};
 use snarkvm_console_network::{
-    CanaryV0,
     ConsensusVersion,
     MainnetV0,
     TestnetV0,
@@ -71,7 +71,6 @@ use snarkvm_synthesizer_program::{
     SerializeVariant,
     SnarkVerifyVariant,
     evaluate_deserialize,
-    evaluate_ecdsa_verification,
     evaluate_serialize,
     evaluate_varuna_proof,
 };
@@ -81,7 +80,7 @@ use snarkvm_synthesizer_process::{
     deployment_cost as canonical_deployment_cost,
     execution_cost as canonical_execution_cost,
 };
-use snarkvm_utilities::{ToBits as UToBits, ToBitsRaw, Uniform};
+use snarkvm_utilities::{ToBits as UToBits, ToBitsRaw, Uniform, bytes_from_bits_le};
 
 use crate::{RustExecuteError, class::*};
 
@@ -878,7 +877,6 @@ pub fn deployment_cost(
     match network {
         0 => deployment_cost_for::<MainnetV0>(deployment, height, programs),
         1 => deployment_cost_for::<TestnetV0>(deployment, height, programs),
-        2 => deployment_cost_for::<CanaryV0>(deployment, height, programs),
         _ => Err(exceptions::PyValueError::new_err("invalid network")),
     }
 }
@@ -908,7 +906,6 @@ pub fn execution_cost(
     match network {
         0 => execution_cost_for::<MainnetV0>(execution, height, programs),
         1 => execution_cost_for::<TestnetV0>(execution, height, programs),
-        2 => execution_cost_for::<CanaryV0>(execution, height, programs),
         _ => Err(exceptions::PyValueError::new_err("invalid network")),
     }
 }
@@ -1060,16 +1057,101 @@ pub fn serialize_ops(py: Python, variant: u8, input: &[u8], destination_type: &[
     Ok(PyBytes::new(py, &result).into())
 }
 
+fn consensus_version_at(network: u16, height: u32) -> PyResult<ConsensusVersion> {
+    match network {
+        0 => MainnetV0::CONSENSUS_VERSION(height),
+        1 => TestnetV0::CONSENSUS_VERSION(height),
+        _ => return Err(exceptions::PyValueError::new_err("invalid network")),
+    }
+    .map_err(|e| exceptions::PyValueError::new_err(format!("invalid block height: {e}")))
+}
+
+// Mirrors snarkVM's private evaluate_ecdsa_verification_internal; the public evaluate_ecdsa_verification always
+// applies the latest consensus rules.
+fn evaluate_ecdsa_verification_at(
+    variant: ECDSAVerifyVariant,
+    signature: &Value<N>,
+    public_key: &Value<N>,
+    message: &Value<N>,
+    consensus_version: ConsensusVersion,
+) -> anyhow::Result<bool> {
+    if consensus_version >= ConsensusVersion::V23 {
+        let check_bytes = |value: &Value<N>, length: usize, name: &str| -> anyhow::Result<()> {
+            anyhow::ensure!(
+                matches!(value, Value::Plaintext(Plaintext::Array(elements, _))
+                    if elements.len() == length
+                        && elements.iter().all(|element| matches!(element, Plaintext::Literal(Literal::U8(_), _)))),
+                "Instruction '{}' expects a {length}-byte {name} array",
+                variant.opcode()
+            );
+            Ok(())
+        };
+        check_bytes(signature, ECDSASignature::SIGNATURE_SIZE_IN_BYTES, "signature")?;
+        if matches!(variant, ECDSAVerifyVariant::Digest | ECDSAVerifyVariant::DigestEth) {
+            check_bytes(message, ECDSASignature::PREHASH_SIZE_IN_BYTES, "digest")?;
+        }
+    }
+
+    let bits = || message.to_bits_le();
+    let bits_raw = || message.to_bits_raw_le();
+    let verifying_key = || ECDSASignature::verifying_key_from_bytes(&bytes_from_bits_le(&public_key.to_bits_raw_le()));
+    let ethereum_address = || -> anyhow::Result<[u8; ECDSASignature::ETHEREUM_ADDRESS_SIZE_IN_BYTES]> {
+        bytes_from_bits_le(&public_key.to_bits_raw_le())
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("Failed to parse Ethereum address"))
+    };
+    let signature = ECDSASignature::from_bytes_le(&bytes_from_bits_le(&signature.to_bits_raw_le()))?;
+
+    #[rustfmt::skip]
+    let output = match variant {
+        ECDSAVerifyVariant::Digest           => signature.verify_with_digest(&verifying_key()?, &bits_raw()),
+        ECDSAVerifyVariant::DigestEth        => signature.verify_ethereum_with_digest(&ethereum_address()?, &bits_raw()),
+        ECDSAVerifyVariant::HashKeccak256    => signature.verify(&verifying_key()?, &Keccak256::default(), &bits()),
+        ECDSAVerifyVariant::HashKeccak256Raw => signature.verify(&verifying_key()?, &Keccak256::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashKeccak256Eth => signature.verify_ethereum(&ethereum_address()?, &Keccak256::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashKeccak384    => signature.verify(&verifying_key()?, &Keccak384::default(), &bits()),
+        ECDSAVerifyVariant::HashKeccak384Raw => signature.verify(&verifying_key()?, &Keccak384::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashKeccak384Eth => signature.verify_ethereum(&ethereum_address()?, &Keccak384::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashKeccak512    => signature.verify(&verifying_key()?, &Keccak512::default(), &bits()),
+        ECDSAVerifyVariant::HashKeccak512Raw => signature.verify(&verifying_key()?, &Keccak512::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashKeccak512Eth => signature.verify_ethereum(&ethereum_address()?, &Keccak512::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashSha3_256     => signature.verify(&verifying_key()?, &Sha3_256::default(), &bits()),
+        ECDSAVerifyVariant::HashSha3_256Raw  => signature.verify(&verifying_key()?, &Sha3_256::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashSha3_256Eth  => signature.verify_ethereum(&ethereum_address()?, &Sha3_256::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashSha3_384     => signature.verify(&verifying_key()?, &Sha3_384::default(), &bits()),
+        ECDSAVerifyVariant::HashSha3_384Raw  => signature.verify(&verifying_key()?, &Sha3_384::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashSha3_384Eth  => signature.verify_ethereum(&ethereum_address()?, &Sha3_384::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashSha3_512     => signature.verify(&verifying_key()?, &Sha3_512::default(), &bits()),
+        ECDSAVerifyVariant::HashSha3_512Raw  => signature.verify(&verifying_key()?, &Sha3_512::default(), &bits_raw()),
+        ECDSAVerifyVariant::HashSha3_512Eth  => signature.verify_ethereum(&ethereum_address()?, &Sha3_512::default(), &bits_raw()),
+    };
+    Ok(output.is_ok())
+}
+
 #[pyfunction]
-pub fn ecdsa_verify_ops(variant: u8, signature: &[u8], public_key: &[u8], message: &[u8]) -> PyResult<bool> {
+pub fn ecdsa_verify_ops(
+    variant: u8,
+    signature: &[u8],
+    public_key: &[u8],
+    message: &[u8],
+    network: u16,
+    height: u32,
+) -> PyResult<bool> {
     let signature = Value::<N>::from_bytes_le(signature)
         .map_err(|e| exceptions::PyValueError::new_err(format!("invalid signature: {e}")))?;
     let public_key = Value::<N>::from_bytes_le(public_key)
         .map_err(|e| exceptions::PyValueError::new_err(format!("invalid public key: {e}")))?;
     let message = Value::<N>::from_bytes_le(message)
         .map_err(|e| exceptions::PyValueError::new_err(format!("invalid message: {e}")))?;
-    evaluate_ecdsa_verification(ECDSAVerifyVariant::new(variant), &signature, &public_key, &message)
-        .map_err(|e| exceptions::PyValueError::new_err(format!("failed to evaluate ecdsa verify: {e}")))
+    let consensus_version = consensus_version_at(network, height)?;
+    evaluate_ecdsa_verification_at(
+        ECDSAVerifyVariant::new(variant),
+        &signature,
+        &public_key,
+        &message,
+        consensus_version,
+    )
+    .map_err(|e| exceptions::PyValueError::new_err(format!("failed to evaluate ecdsa verify: {e}")))
 }
 
 #[pyfunction]
@@ -1093,13 +1175,7 @@ pub fn snark_verify_ops(
         }
         _ => return Err(RustExecuteError::new_err("Expected the Varuna version to be a U8 literal.")),
     };
-    let consensus_version = match network {
-        0 => MainnetV0::CONSENSUS_VERSION(height),
-        1 => TestnetV0::CONSENSUS_VERSION(height),
-        2 => CanaryV0::CONSENSUS_VERSION(height),
-        _ => return Err(exceptions::PyValueError::new_err("invalid network")),
-    }
-    .map_err(|e| exceptions::PyValueError::new_err(format!("invalid block height: {e}")))?;
+    let consensus_version = consensus_version_at(network, height)?;
     match version {
         VarunaVersion::V1 | VarunaVersion::V2 if consensus_version >= ConsensusVersion::V21 => {
             return Err(RustExecuteError::new_err("Varuna V3 is required for snark verification"));
