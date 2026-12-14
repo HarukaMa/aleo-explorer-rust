@@ -1,6 +1,6 @@
 [package]
 name = "aleo-explorer-rust"
-version = "0.19.0"
+version = "0.19.1"
 edition = "2021"
 rust-version = "1.96"
 
@@ -10,19 +10,19 @@ pyo3 = { version = "0.23.5", features = ["extension-module", "num-bigint"] }
 
 num-bigint = "0.4.6"
 
-snarkvm-algorithms = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-circuit-network = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-curves = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-console-account = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-console-algorithms = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-console-network = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-console-program = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-synthesizer-program = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-synthesizer-process = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-utilities = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-ledger-puzzle = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-ledger-puzzle-epoch = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
-snarkvm-ledger-block = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "4cd949869bc5bb07751e1a952e2b7ac598d2f223" }
+snarkvm-algorithms = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-circuit-network = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-curves = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-console-account = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-console-algorithms = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-console-network = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-console-program = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-synthesizer-program = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-synthesizer-process = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-utilities = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-ledger-puzzle = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-ledger-puzzle-epoch = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
+snarkvm-ledger-block = { git = "https://github.com/aleo-labs-protocol/snarkVM", rev = "bb9b59b564ab7da133800a279868e0a9f9529650" }
 
 
 #leo-compiler = { git = "https://github.com/AleoHQ/leo", rev = "ac3f667e19e15e84d704efa2ae5b948318361e00" }
